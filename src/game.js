@@ -3,7 +3,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { TRACKS } from './data.js';
 import { buildCurve, Race, clamp, angDiff } from './sim.js';
 import { buildTrack, buildSky, disposeGroup } from './tracks.js';
-import { makeCarMesh } from './cars.js';
+import { makeCarMesh } from './carmodel.js';
 
 export class Game {
   constructor(canvas, quality) {
@@ -74,7 +74,9 @@ export class Game {
     const sun = this.sun = new THREE.DirectionalLight(def.sun, def.sunI); sun.castShadow = this.q.shadow; sun.shadow.mapSize.set(this.q.map, this.q.map);
     const sc = sun.shadow.camera; sc.left = -40; sc.right = 40; sc.top = 40; sc.bottom = -40; sc.near = 1; sc.far = 200; sun.shadow.bias = -0.0005; s.add(sun, sun.target);
     s.add(this.sparks.pts, this.smoke.pts);
-    for (const c of this.race.cars) { const m = makeCarMesh(c.def, this.env, this.q.name === 'low'); m.traverse((o) => { if (o.isMesh) o.castShadow = this.q.shadow && o.castShadow; }); this.meshes.set(c, m); s.add(m); }
+    for (const c of this.race.cars) { const m = makeCarMesh(c.def, this.env, this.q.name === 'low' || !c.isPlayer); m.userData.beams.visible = !!def.night; m.traverse((o) => { if (o.isMesh) o.castShadow = this.q.shadow && o.castShadow; }); this.meshes.set(c, m); s.add(m); }
+    if (this.head) { s.remove(this.head); s.remove(this.head.target); this.head = null; }
+    if (def.night) { this.head = new THREE.SpotLight(0xfff0d0, 260, 90, 0.5, 0.55, 1.2); s.add(this.head, this.head.target); }
     if (def.env === 'snow') this.makeSnow(); else if (this.snow) { this.scene.remove(this.snow); this.snow = null; }
     this.camPsi = this.race.player.psi; this.mode = 'race'; this.paused = false; this.fpsAdapt = 0; this.fpsT = 0; this.fpsN = 0; this.snapCamera();
     this.mini = this.makeMini();
@@ -104,18 +106,24 @@ export class Game {
   }
   cycleCam() { this.camView = (this.camView + 1) % 3; }
   updateVisuals(dt) {
-    const r = this.race;
+    const r = this.race, hwid = r.cv.hw;
     for (const [c, m] of this.meshes) {
-      m.position.set(c.x, 0, c.z); m.rotation.y = c.psi; const body = m.userData.body;
-      body.rotation.z = clamp(-c.yawRate * (c.speed || 0) * 0.0025, -0.08, 0.08); body.rotation.x = clamp(((c.brk || 0) * 0.04) - (c.thr || 0) * 0.015, -0.05, 0.06);
-      const sp = c.speed || 0; for (const w of m.userData.wheels) w.rotation.x += sp * dt / 0.4;
-      for (const f of m.userData.fronts) f.rotation.y = -c.steer * 0.4;
-      m.userData.tail.color.setHex(c.brk > 0.1 ? 0xff1010 : 0x5a0000);
-      if ((c.slip > 5 && Math.abs(sp) > 18) || (Math.abs(c.d) > r.cv.hw && sp > 10)) {
-        const fx = Math.sin(c.psi), fz = Math.cos(c.psi);
-        this.emit(this.smoke, c.x - fx * 1.6, 0.3, c.z - fz * 1.6, (Math.random() - 0.5) * 2, 0.8, (Math.random() - 0.5) * 2, 0.7);
-      }
+      const u = m.userData, st = c.vis || (c.vis = { y: 0, vy: 0, p: 0, pv: 0, ro: 0, rv: 0, acc: 0, ps: c.speed || 0 }), sp = c.speed || 0;
+      m.position.set(c.x, 0, c.z); m.rotation.y = c.psi; if (dt <= 0) continue;
+      st.acc += (((sp - st.ps) / dt) - st.acc) * Math.min(1, dt * 5); st.ps = sp;
+      const cs = Math.cos(c.psi), sn = Math.sin(c.psi), off = Math.abs(c.d) > hwid, amp = (0.022 + (off ? 0.07 : 0)) * Math.min(1, Math.abs(sp) / 25), hs = [];
+      for (let i = 0; i < 4; i++) { const w = u.wp[i], wx = c.x + cs * w[0] + sn * w[1], wz = c.z - sn * w[0] + cs * w[1]; hs.push((Math.sin(wx * 0.9 + wz * 0.35) * Math.sin(wz * 1.7 - wx * 0.4) * 0.5 + 0.25) * amp); u.pivots[i].position.y = u.R + hs[i]; }
+      const hf = (hs[0] + hs[1]) / 2, hr = (hs[2] + hs[3]) / 2, hl = (hs[0] + hs[2]) / 2, hrr = (hs[1] + hs[3]) / 2;
+      const tp = clamp(-st.acc * 0.0032, -0.06, 0.07) + Math.atan((hr - hf) / 2.7) * 0.7, tr = clamp(-c.yawRate * sp * 0.0032, -0.1, 0.1) + Math.atan((hrr - hl) / 1.6) * 0.7, ty = (hf + hr) * 0.4;
+      st.vy += ((ty - st.y) * 160 - st.vy * 13) * dt; st.y += st.vy * dt; st.pv += ((tp - st.p) * 90 - st.pv * 11) * dt; st.p += st.pv * dt; st.rv += ((tr - st.ro) * 90 - st.rv * 11) * dt; st.ro += st.rv * dt;
+      u.body.position.y = st.y; u.body.rotation.x = st.p; u.body.rotation.z = st.ro;
+      for (const w of u.wheels) w.rotation.x += sp * dt / u.R;
+      for (const f of u.fronts) f.rotation.y = -c.steer * 0.45;
+      u.tail.color.setHex(c.brk > 0.1 ? 0xff2412 : 0x5a0000);
+      if ((c.slip > 5 && Math.abs(sp) > 18) || (off && sp > 10)) { const fx = Math.sin(c.psi), fz = Math.cos(c.psi); this.emit(this.smoke, c.x - fx * 1.6, 0.3, c.z - fz * 1.6, (Math.random() - 0.5) * 2, 0.8, (Math.random() - 0.5) * 2, 0.7); }
     }
+    const p = r.player;
+    if (this.head) { const fx = Math.sin(p.psi), fz = Math.cos(p.psi); this.head.position.set(p.x + fx * 2, 1.1, p.z + fz * 2); this.head.target.position.set(p.x + fx * 30, 0, p.z + fz * 30); this.head.target.updateMatrixWorld(); }
   }
   handleEvents(cb) {
     for (const e of this.race.events) {
@@ -133,6 +141,7 @@ export class Game {
     const tx = p.x - fx * back, ty = up, tz = p.z - fz * back, c = this.camera;
     if (v === 2) c.position.set(tx, ty, tz); else c.position.lerp(new THREE.Vector3(tx, ty, tz), 1 - Math.exp(-dt * 9));
     c.lookAt(p.x + fx * (v === 2 ? 20 : 9), v === 2 ? 1.1 : 1.3, p.z + fz * (v === 2 ? 20 : 9));
+    const shake = clamp((sp - 40) / 40, 0, 1) * 0.035; if (shake) { c.position.x += (Math.random() - 0.5) * shake; c.position.y += (Math.random() - 0.5) * shake; } c.rotateZ(clamp(-p.steer * sp * 0.00035, -0.035, 0.035));
     const fov = 62 + clamp(sp / 80, 0, 1) * 20; if (Math.abs(c.fov - fov) > 0.1) { c.fov += (fov - c.fov) * 0.1; c.updateProjectionMatrix(); }
     this.sun.position.set(p.x + 40, 70, p.z + 30); this.sun.target.position.set(p.x, 0, p.z); this.sun.target.updateMatrixWorld();
     this.skyGroup.position.set(c.position.x, 0, c.position.z);
