@@ -3,7 +3,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { TRACKS } from './data.js';
 import { buildCurve, Race, clamp, angDiff } from './sim.js';
 import { buildTrack, buildSky, disposeGroup } from './tracks.js';
-import { makeCarMesh } from './glbcar.js';
+import { makeCarMesh } from './carmodel.js';
 
 export class Game {
   constructor(canvas, quality) {
@@ -56,7 +56,7 @@ export class Game {
   }
   setPreview(def) {
     if (this.preview) this.menuScene.remove(this.preview);
-    this.preview = makeCarMesh(def, this.env, this.q.name === 'low'); this.menuScene.add(this.preview); this.previewId = def.id;
+    this.preview = makeCarMesh(def, this.env, this.q.name === 'low', true); this.menuScene.add(this.preview); this.previewId = def.id;
   }
   showMenu() { this.mode = 'menu'; if (this.race) this.unload(); }
   unload() {
@@ -74,7 +74,7 @@ export class Game {
     const sun = this.sun = new THREE.DirectionalLight(def.sun, def.sunI); sun.castShadow = this.q.shadow; sun.shadow.mapSize.set(this.q.map, this.q.map);
     const sc = sun.shadow.camera; sc.left = -40; sc.right = 40; sc.top = 40; sc.bottom = -40; sc.near = 1; sc.far = 200; sun.shadow.bias = -0.0005; s.add(sun, sun.target);
     s.add(this.sparks.pts, this.smoke.pts);
-    for (const c of this.race.cars) { const m = makeCarMesh(c.def, this.env, this.q.name === 'low' || !c.isPlayer, !!c.isPlayer); m.userData.beams.visible = !!def.night; m.traverse((o) => { if (o.isMesh) o.castShadow = this.q.shadow && o.castShadow; }); this.meshes.set(c, m); s.add(m); }
+    for (const c of this.race.cars) { const m = makeCarMesh(c.def, this.env, this.q.name === 'low' || !c.isPlayer, c.isPlayer); m.userData.beams.visible = !!def.night; m.traverse((o) => { if (o.isMesh) o.castShadow = this.q.shadow && o.castShadow; }); this.meshes.set(c, m); s.add(m); }
     if (this.head) { s.remove(this.head); s.remove(this.head.target); this.head = null; }
     if (def.night) { this.head = new THREE.SpotLight(0xfff0d0, 260, 90, 0.5, 0.55, 1.2); s.add(this.head, this.head.target); }
     if (def.env === 'snow') this.makeSnow(); else if (this.snow) { this.scene.remove(this.snow); this.snow = null; }

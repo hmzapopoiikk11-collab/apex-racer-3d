@@ -1,6 +1,9 @@
 // Procedural detailed race-car models: lofted body surfaces, lathe wheels, PBR materials.
+// The player's car upgrades to a Ferrari 458 GLB (CC BY 4.0, vicent091036) loaded at runtime from a CDN.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
 const TAU = Math.PI * 2, sp = (v, e) => Math.sign(v) * Math.pow(Math.abs(v), e);
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -183,7 +186,7 @@ function build(S, env, low) {
 }
 
 const cache = new Map();
-export function makeCarMesh(def, envMap, low) {
+function makeProcMesh(def, envMap, low) {
   const S = SPECS[def.id] || SPECS.falcon, key = S.id + (low ? 'L' : 'H') + (envMap ? envMap.uuid : '');
   let c = cache.get(key); if (!c) { c = build(S, envMap, low); cache.set(key, c); }
   const { G, M } = c, g = new THREE.Group(), body = new THREE.Group(); g.add(body);
@@ -204,3 +207,38 @@ export function makeCarMesh(def, envMap, low) {
   return g;
 }
 export const CAR_SPECS = SPECS;
+
+const GLB_URL = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r160/examples/models/gltf/ferrari.glb';
+const DRACO_URL = 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/gltf/';
+let glbState = 0, glbRoot = null; const waiting = new Set();
+function loadGLB() {
+  if (glbState !== 0) return; glbState = 1;
+  try {
+    const dr = new DRACOLoader().setDecoderPath(DRACO_URL), ld = new GLTFLoader().setDRACOLoader(dr);
+    ld.load(GLB_URL, (gltf) => { glbRoot = gltf.scene; glbState = 2; for (const w of waiting) applyGLB(w.g, w.S, w.low); waiting.clear(); dr.dispose(); }, undefined, () => { glbState = -1; waiting.clear(); });
+  } catch (e) { glbState = -1; }
+}
+function applyGLB(g, S, low) {
+  const u = g.userData; if (u.glb) return;
+  try {
+    const car = glbRoot.clone(true), h = new THREE.Group(); h.add(car); h.rotation.y = Math.PI; h.scale.setScalar(S.L / 4.4);
+    const tailMats = [];
+    if (low) for (const n of ['interior_dark', 'interior_light', 'leather', 'carpet', 'carbon_fibre_trim', 'steering_wheel', 'wipers', 'nuts']) car.traverse((o) => { if (o.name === n) o.visible = false; });
+    car.traverse((o) => { if (!o.isMesh) return; o.castShadow = !low; const m = o.material; if (m && m.name === 'Body_Color') { o.material = m.clone(); o.material.color.set(S.base); } else if (m && m.name === 'Taillight_Glass') { o.material = m.clone(); tailMats.push(o.material); } });
+    const wheels = ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr'].map((n) => car.getObjectByName(n)).filter(Boolean);
+    if (wheels.length !== 4) return;
+    for (const c of u.body.children) c.visible = false;
+    u.body.add(h);
+    for (const p of u.pivots) p.visible = false;
+    u.wheels = wheels.map((n) => ({ rotation: { get x() { return -n.rotation.x; }, set x(v) { n.rotation.x = -v; } } }));
+    u.fronts = [];
+    const tl = { setHex(hx) { const on = hx === 0xff2412; for (const m of tailMats) if (m.emissive) { m.emissive.setHex(on ? 0xff2412 : 0x000000); m.emissiveIntensity = on ? 2 : 0; } } };
+    u.tail = { color: tl }; u.glb = true;
+  } catch (e) { /* keep procedural model */ }
+}
+export function makeCarMesh(def, envMap, low, useGlb = false) {
+  const g = makeProcMesh(def, envMap, low), S = SPECS[def.id] || SPECS.falcon;
+  if (!useGlb) return g;
+  if (glbState === 2) applyGLB(g, S, low); else if (glbState >= 0) { waiting.add({ g, S, low }); loadGLB(); }
+  return g;
+}
