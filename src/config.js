@@ -1,0 +1,2 @@
+export const SUPABASE_URL = 'https://pzbnefjwtnjxcevcjmda.supabase.co';
+export const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InB6Ym5lZmp3dG5qeGNldmNqbWRhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc2MzU0MzgsImV4cCI6MjExMzIxMTQzOH0.B-zjYttBfWDC0MUA5ih_ZrG-84VZ6zuf94LnYkgGjFs';
