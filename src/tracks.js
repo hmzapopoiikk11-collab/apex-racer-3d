@@ -218,12 +218,11 @@ export function buildTrack(def, cv, q) {
     const gt = (p) => new THREE.Color().setHSL(0.24 + p.r2 * 0.08, 0.25, 0.93 + p.r * 0.07), wt = () => new THREE.Color(1, 1, 1);
     addTree(g, BL[0], G[0], bm, lm[0], place, gt); addTree(g, BL[1], G[1], bm, lm[1], place, gt); addTree(g, BL[2], G[2], bm, lm[2], place, wt);
     addTree(g, PN[0], G[3], bm, pm, place, gt); addTree(g, PN[1], G[4], bm, pm, place, gt);
-    for (const [kind, seed, n] of [['green', 31, 520], ['green', 32, 420], ['flower', 33, 260]]) {
-      const GR = scatter(cv, Math.round(n * sc), hw + 2.8, 70, rng);
-      g.add(inst(grassGeo(), leafMat(grassTex(seed, kind)), GR, (d, p) => { const s = 0.7 + p.r * 1.3; d.position.set(p.x, 0, p.z); d.rotation.y = p.r2 * 6.28; d.scale.set(s, s * (0.8 + p.r3 * 0.7), s); }, 0, (p) => new THREE.Color().setHSL(0.2 + p.r2 * 0.1, 0.3, 0.85 + p.r3 * 0.15)));
+    const fq = Math.max(sc, 0.8);
+    for (const [kind, seed, n] of [['green', 31, 2200], ['green', 32, 1800], ['flower', 33, 900]]) {
+      const GR = scatter(cv, Math.round(n * fq), hw + 2.2, 60, rng);
+      g.add(inst(grassGeo(), leafMat(grassTex(seed, kind)), GR, (d, p) => { const s = 0.5 + p.r * 0.7; d.position.set(p.x, 0, p.z); d.rotation.y = p.r2 * 6.28; d.scale.set(s * 1.3, s * (0.8 + p.r3 * 0.6), s * 1.3); }, 0, (p) => new THREE.Color().setHSL(0.2 + p.r2 * 0.1, 0.3, 0.88 + p.r3 * 0.12)));
     }
-    const BU = scatter(cv, Math.round(120 * sc), hw + 5, 45, rng);
-    g.add(inst(new THREE.IcosahedronGeometry(1.2, 1).translate(0, 0.7, 0), lam(0xffffff, { flatShading: true }), BU, (d, p) => { const s = 0.7 + p.r * 1.1; d.position.set(p.x, 0, p.z); d.scale.set(s * 1.3, s, s * 1.3); }, 0, (p) => new THREE.Color().setHSL(0.25 + p.r2 * 0.1, 0.5, 0.2 + p.r * 0.12)));
     const H = scatter(cv, 14, 260, 700, rng);
     g.add(inst(new THREE.ConeGeometry(1, 1, 8).translate(0, 0.5, 0), lam(0x3c6a44), H, (d, p) => { const s = 90 + p.r * 160; d.position.set(p.x, 0, p.z); d.scale.set(s, s * (0.5 + p.r2 * 0.5), s); }));
   } else if (env === 'desert') {
