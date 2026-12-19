@@ -108,14 +108,15 @@ export class Game {
   updateVisuals(dt) {
     const r = this.race, hwid = r.cv.hw;
     for (const [c, m] of this.meshes) {
-      const u = m.userData, st = c.vis || (c.vis = { y: 0, vy: 0, p: 0, pv: 0, ro: 0, rv: 0, acc: 0, ps: c.speed || 0 }), sp = c.speed || 0;
+      const u = m.userData, st = c.vis || (c.vis = { y: 0, vy: 0, p: 0, pv: 0, ro: 0, rv: 0, acc: 0, ps: c.speed || 0 }), sp = c.speed || 0, yr = c.yawRate || 0;
       m.position.set(c.x, 0, c.z); m.rotation.y = c.psi; if (dt <= 0) continue;
       st.acc += (((sp - st.ps) / dt) - st.acc) * Math.min(1, dt * 5); st.ps = sp;
       const cs = Math.cos(c.psi), sn = Math.sin(c.psi), off = Math.abs(c.d) > hwid, amp = (0.022 + (off ? 0.07 : 0)) * Math.min(1, Math.abs(sp) / 25), hs = [];
       for (let i = 0; i < 4; i++) { const w = u.wp[i], wx = c.x + cs * w[0] + sn * w[1], wz = c.z - sn * w[0] + cs * w[1]; hs.push((Math.sin(wx * 0.9 + wz * 0.35) * Math.sin(wz * 1.7 - wx * 0.4) * 0.5 + 0.25) * amp); u.pivots[i].position.y = u.R + hs[i]; }
       const hf = (hs[0] + hs[1]) / 2, hr = (hs[2] + hs[3]) / 2, hl = (hs[0] + hs[2]) / 2, hrr = (hs[1] + hs[3]) / 2;
-      const tp = clamp(-st.acc * 0.0032, -0.06, 0.07) + Math.atan((hr - hf) / 2.7) * 0.7, tr = clamp(-c.yawRate * sp * 0.0032, -0.1, 0.1) + Math.atan((hrr - hl) / 1.6) * 0.7, ty = (hf + hr) * 0.4;
+      const tp = clamp(-st.acc * 0.0032, -0.06, 0.07) + Math.atan((hr - hf) / 2.7) * 0.7, tr = clamp(-yr * sp * 0.0032, -0.1, 0.1) + Math.atan((hrr - hl) / 1.6) * 0.7, ty = (hf + hr) * 0.4;
       st.vy += ((ty - st.y) * 160 - st.vy * 13) * dt; st.y += st.vy * dt; st.pv += ((tp - st.p) * 90 - st.pv * 11) * dt; st.p += st.pv * dt; st.rv += ((tr - st.ro) * 90 - st.rv * 11) * dt; st.ro += st.rv * dt;
+      if (!(Number.isFinite(st.y) && Number.isFinite(st.p) && Number.isFinite(st.ro) && Number.isFinite(st.acc))) { st.y = st.vy = st.p = st.pv = st.ro = st.rv = st.acc = 0; st.ps = sp; }
       u.body.position.y = st.y; u.body.rotation.x = st.p; u.body.rotation.z = st.ro;
       for (const w of u.wheels) w.rotation.x += sp * dt / u.R;
       for (const f of u.fronts) f.rotation.y = -c.steer * 0.45;
