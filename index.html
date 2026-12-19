@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0a0d18">
+<title>Apex Racer 3D - لعبة سباق سيارات</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="loading"><div class="logo">APEX<span>RACER</span> 3D</div><div id="loadmsg">جارٍ التحميل...</div></div>
+
+<main id="ui">
+<section id="s-main" class="screen">
+  <div class="logo big">APEX<span>RACER</span> 3D</div>
+  <div class="profile" id="profile"></div>
+  <div class="menu">
+    <button class="btn primary" data-go="setup">🏁 ابدأ السباق</button>
+    <button class="btn" data-go="garage">🚗 المرآب</button>
+    <button class="btn" data-go="lb">🏆 لوحة المتصدرين</button>
+    <button class="btn" data-go="auth" id="btn-account">👤 الحساب</button>
+    <button class="btn" data-go="settings">⚙️ الإعدادات</button>
+  </div>
+  <div class="hint">الكيبورد: الأسهم أو WASD • Space فرامل • C كاميرا • R إعادة للمسار • P إيقاف</div>
+</section>
+
+<section id="s-setup" class="screen">
+  <h2>إعداد السباق</h2>
+  <div class="row"><span class="lbl">النمط</span><div class="chips" id="ch-mode">
+    <button data-v="single">فردي</button><button data-v="time">ضد الوقت</button><button data-v="champ">بطولة (4 سباقات)</button></div></div>
+  <div class="row"><span class="lbl">الصعوبة</span><div class="chips" id="ch-diff">
+    <button data-v="easy">سهل</button><button data-v="normal">متوسط</button><button data-v="hard">صعب</button></div></div>
+  <div class="row"><span class="lbl">المضمار</span><div class="tracks" id="track-list"></div></div>
+  <div class="row"><span class="lbl">سيارتك</span><b id="setup-car"></b><button class="btn small" data-go="garage">تغيير</button></div>
+  <div class="actions"><button class="btn primary" id="btn-start">انطلق!</button><button class="btn" data-go="main">رجوع</button></div>
+</section>
+
+<section id="s-garage" class="screen garage">
+  <h2>المرآب</h2><div class="coins">🪙 <span id="g-coins">0</span></div>
+  <div class="spacer"></div>
+  <div class="carinfo"><div class="carname" id="g-name"></div><div id="g-state"></div>
+    <div class="stat"><span>السرعة</span><i><b id="st-v"></b></i></div>
+    <div class="stat"><span>التسارع</span><i><b id="st-a"></b></i></div>
+    <div class="stat"><span>التحكم</span><i><b id="st-g"></b></i></div></div>
+  <div class="actions"><button class="btn" id="g-prev">▶ السابقة</button><button class="btn primary" id="g-action">اختيار</button><button class="btn" id="g-next">التالية ◀</button></div>
+  <div class="actions"><button class="btn small" data-go="main">رجوع</button></div>
+</section>
+
+<section id="s-auth" class="screen">
+  <h2>الحساب</h2>
+  <div id="auth-in">
+    <div class="chips" id="ch-auth"><button data-v="login">تسجيل الدخول</button><button data-v="register">حساب جديد</button></div>
+    <input id="a-user" placeholder="اسم المستخدم (3-16 حرف إنجليزي/أرقام)" maxlength="16" autocomplete="username" dir="ltr">
+    <input id="a-pass" type="password" placeholder="كلمة المرور (4 أحرف على الأقل)" autocomplete="current-password" dir="ltr">
+    <div class="err" id="a-err"></div>
+    <div class="actions"><button class="btn primary" id="a-submit">دخول</button><button class="btn" data-go="main">متابعة كضيف</button></div>
+  </div>
+  <div id="auth-out" style="display:none"><p id="a-hello"></p><div class="actions"><button class="btn" id="a-logout">تسجيل الخروج</button><button class="btn" data-go="main">رجوع</button></div></div>
+</section>
+
+<section id="s-lb" class="screen">
+  <h2>لوحة المتصدرين العالمية</h2>
+  <div class="chips" id="lb-tabs"></div>
+  <div class="lbbox" id="lb-body"></div>
+  <div class="actions"><button class="btn" data-go="main">رجوع</button></div>
+</section>
+
+<section id="s-settings" class="screen">
+  <h2>الإعدادات</h2>
+  <div class="row"><span class="lbl">الموسيقى</span><input type="range" id="set-music" min="0" max="1" step="0.05"></div>
+  <div class="row"><span class="lbl">المؤثرات</span><input type="range" id="set-sfx" min="0" max="1" step="0.05"></div>
+  <div class="row"><span class="lbl">الجودة</span><div class="chips" id="ch-quality"><button data-v="auto">تلقائي</button><button data-v="low">منخفضة</button><button data-v="high">عالية</button></div></div>
+  <div class="row"><span class="lbl">أزرار اللمس</span><div class="chips" id="ch-touch"><button data-v="auto">تلقائي</button><button data-v="on">إظهار</button><button data-v="off">إخفاء</button></div></div>
+  <div class="row"><button class="btn small" id="btn-fs">ملء الشاشة</button><button class="btn small danger" id="btn-reset">مسح التقدم</button></div>
+  <div class="actions"><button class="btn" data-go="main">رجوع</button></div>
+</section>
+
+<section id="s-results" class="screen">
+  <h2 id="r-title">النتيجة</h2>
+  <div class="lbbox" id="r-body"></div>
+  <div class="note" id="r-note"></div>
+  <div class="actions"><button class="btn primary" id="r-next">سباق جديد</button><button class="btn" id="r-again">إعادة</button><button class="btn" id="r-lb">المتصدرون</button><button class="btn" id="r-menu">القائمة</button></div>
+</section>
+
+<section id="s-pause" class="screen overlay">
+  <h2>إيقاف مؤقت</h2>
+  <div class="actions col"><button class="btn primary" id="p-resume">استكمال</button><button class="btn" id="p-restart">إعادة السباق</button><button class="btn" id="p-quit">الخروج للقائمة</button></div>
+</section>
+</main>
+
+<div id="hud" dir="ltr">
+  <div class="hud-tl"><div id="h-pos">1/6</div><div id="h-lap">LAP 1/3</div></div>
+  <div class="hud-tc"><div id="h-time">0:00.00</div><div id="h-best">BEST --</div></div>
+  <div class="hud-tr"><canvas id="mini" width="130" height="130"></canvas><button id="btn-pause" class="roundbtn">❚❚</button></div>
+  <div class="hud-bc"><div id="h-speed">0</div><div class="unit">KM/H</div><div class="bar"><b id="h-bar"></b></div></div>
+  <div id="h-msg"></div><div id="h-wrong">⚠ اتجاه خاطئ</div><div id="h-count"></div>
+  <button id="btn-reset-car" class="roundbtn rst">↺</button><button id="btn-cam" class="roundbtn cam">📷</button>
+</div>
+<div id="touch" dir="ltr">
+  <div class="tl"><button data-k="left">◀</button><button data-k="right">▶</button></div>
+  <div class="tr"><button data-k="brake" class="brake">فرامل</button><button data-k="gas" class="gas">تسارع</button></div>
+</div>
+<div id="rotate"><div>📱↻<br>الرجاء تدوير الهاتف إلى الوضع الأفقي</div></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
