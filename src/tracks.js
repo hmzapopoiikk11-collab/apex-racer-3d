@@ -43,24 +43,89 @@ function scatter(cv, count, minOff, maxOff, rng) {
   }
   return out;
 }
-const hash = (n) => { const x = Math.sin(n * 12.9898) * 43758.5453; return x - Math.floor(x); };
-function part(geo, color, y0, y1, jit = 0) {
-  const g = geo.index ? geo.toNonIndexed() : geo; g.deleteAttribute('uv');
-  const pos = g.attributes.position, n = pos.count, col = new Float32Array(n * 3), c = new THREE.Color(color);
-  if (jit) for (let i = 0; i < n; i++) { const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), h = Math.round(x * 50) * 7 + Math.round(y * 50) * 13 + Math.round(z * 50) * 31; pos.setXYZ(i, x + (hash(h) - 0.5) * jit, y + (hash(h + 1) - 0.5) * jit, z + (hash(h + 2) - 0.5) * jit); }
-  for (let i = 0; i < n; i++) { const f = 0.9 + 0.15 * hash(Math.floor(i / 3) + y0 * 3), k = (0.6 + 0.4 * Math.min(1, Math.max(0, (pos.getY(i) - y0) / Math.max(0.01, y1 - y0)))) * f; col[i * 3] = c.r * k; col[i * 3 + 1] = c.g * k; col[i * 3 + 2] = c.b * k; }
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g;
+function cv2(w, h, fn) { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; }
+function barkTex() {
+  return cv2(128, 256, (x, w, h) => {
+    const g = x.createLinearGradient(0, 0, w, 0); g.addColorStop(0, '#2e241b'); g.addColorStop(0.5, '#4d3b2b'); g.addColorStop(1, '#2e241b'); x.fillStyle = g; x.fillRect(0, 0, w, h);
+    const r = mulberry(7);
+    for (let i = 0; i < 70; i++) { x.strokeStyle = `rgba(${r() < 0.5 ? '15,10,6' : '110,90,66'},${0.25 + r() * 0.4})`; x.lineWidth = 1 + r() * 3; x.beginPath(); let y = 0, xx = r() * w; x.moveTo(xx, y); while (y < h) { y += 12 + r() * 20; xx += (r() - 0.5) * 6; x.lineTo(xx, y); } x.stroke(); }
+    for (let i = 0; i < 400; i++) { x.fillStyle = `rgba(0,0,0,${r() * 0.12})`; x.fillRect(r() * w, r() * h, 2 + r() * 4, 1 + r() * 8); }
+  });
 }
-function pineFoliage() {
-  const T = [[4.3, 4.8, 2.4], [3.6, 4.4, 4.4], [2.9, 4.0, 6.4], [2.1, 3.6, 8.4], [1.3, 3.2, 10.4]], P = T.map(([r, h, y]) => part(new THREE.ConeGeometry(r, h, 7).translate(0, y + h / 2, 0), 0xffffff, y, y + h, 0.25));
-  const g = mergeGeometries(P); g.computeVertexNormals(); return g;
+const GREEN = ['#2c5a17', '#40802a', '#58a634', '#7ac443', '#a3dc5e'], AUTUMN = ['#6a300d', '#9a5314', '#c77f21', '#e5ae38', '#d4601d'];
+function leafTex(seed, pal) {
+  return cv2(256, 256, (x, w, h) => {
+    const r = mulberry(seed); x.clearRect(0, 0, w, h);
+    for (let i = 0; i < 170; i++) {
+      const k = Math.min(pal.length - 1, Math.floor((i / 170) * pal.length * 0.85 + r() * 1.4)), cx = 128 + (r() - 0.5) * 220, cy = 128 + (r() - 0.5) * 220;
+      if (Math.hypot(cx - 128, cy - 128) > 112) continue;
+      const len = 26 + r() * 20; x.save(); x.translate(cx, cy); x.rotate(r() * 6.283); x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(len * 0.5, -len * 0.42, len, 0); x.quadraticCurveTo(len * 0.5, len * 0.42, 0, 0);
+      x.fillStyle = pal[k]; x.fill(); x.lineWidth = 1; x.strokeStyle = 'rgba(8,24,4,0.55)'; x.stroke(); x.strokeStyle = 'rgba(255,255,210,0.22)'; x.beginPath(); x.moveTo(len * 0.05, 0); x.lineTo(len * 0.9, 0); x.stroke(); x.restore();
+    }
+  });
 }
-function oakFoliage() {
-  const B = [[0, 6.2, 0, 2.5], [1.8, 5.4, 0.7, 1.9], [-1.6, 5.6, -0.9, 2.0], [0.3, 7.7, 0.4, 1.7], [-0.6, 5.3, 1.6, 1.6]], P = B.map(([x, y, z, r]) => part(new THREE.IcosahedronGeometry(r, 1).translate(x, y, z), 0xffffff, y - r, y + r, 0.5));
-  const g = mergeGeometries(P); g.computeVertexNormals(); return g;
+function needleTex(seed, snow) {
+  return cv2(256, 128, (x, w, h) => {
+    const r = mulberry(seed), cy = h / 2; x.clearRect(0, 0, w, h); x.strokeStyle = '#3a2a1a'; x.lineWidth = 3; x.beginPath(); x.moveTo(0, cy); x.lineTo(w * 0.95, cy); x.stroke();
+    for (let i = 0; i < 520; i++) { const t = r(), px = t * w * 0.95, a = (r() < 0.5 ? -1 : 1) * (0.6 + r() * 0.7), len = (1 - t * 0.55) * (34 + r() * 22); x.strokeStyle = `hsl(${95 + r() * 30},${40 + r() * 25}%,${14 + r() * 20}%)`; x.lineWidth = 1.3; x.beginPath(); x.moveTo(px, cy + (r() - 0.5) * 4); x.lineTo(px + Math.cos(a) * len * 0.6, cy + Math.sin(a) * len); x.stroke(); }
+    if (snow) for (let i = 0; i < 260; i++) { x.fillStyle = `rgba(245,250,255,${0.5 + r() * 0.5})`; x.fillRect(r() * w * 0.95, cy + (r() - 0.5) * 90, 2 + r() * 4, 1 + r() * 3); }
+  });
 }
-const trunkGeo = (h, r) => { const g = part(new THREE.CylinderGeometry(r * 0.6, r, h, 6).translate(0, h / 2, 0), 0x5b3f26, 0, h, 0.1); g.computeVertexNormals(); return g; };
-const vmat = (o = {}) => new THREE.MeshLambertMaterial(Object.assign({ vertexColors: true }, o));
+function grassTex(seed) {
+  return cv2(128, 128, (x, w, h) => {
+    const r = mulberry(seed); x.clearRect(0, 0, w, h);
+    for (let i = 0; i < 46; i++) { const bx = 10 + r() * 108, bh = 40 + r() * 80, lean = (r() - 0.5) * 34, wd = 2 + r() * 3, g = x.createLinearGradient(0, h, 0, h - bh); g.addColorStop(0, '#2a4a14'); g.addColorStop(1, `hsl(${70 + r() * 30},55%,${38 + r() * 20}%)`); x.fillStyle = g; x.beginPath(); x.moveTo(bx - wd, h); x.quadraticCurveTo(bx + lean * 0.3, h - bh * 0.6, bx + lean, h - bh); x.quadraticCurveTo(bx + lean * 0.3 + wd * 0.4, h - bh * 0.6, bx + wd, h); x.fill(); }
+  });
+}
+const V3 = THREE.Vector3, UP = new V3(0, 1, 0);
+function limb(a, b, r0, r1) {
+  const d = new V3().subVectors(b, a), len = d.length(), g = new THREE.CylinderGeometry(r1, r0, len, 6, 1, true).translate(0, len / 2, 0);
+  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.normalize())); g.translate(a.x, a.y, a.z);
+  const n = g.toNonIndexed(), uv = n.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.max(1, r0 * 3), uv.getY(i) * Math.max(0.3, len * 0.3));
+  return n;
+}
+function shade(g, crown, R) {
+  const p = g.attributes.position, n = new Float32Array(p.count * 3), col = new Float32Array(p.count * 3), t = new V3();
+  for (let i = 0; i < p.count; i++) { t.set(p.getX(i) - crown.x, p.getY(i) - crown.y, p.getZ(i) - crown.z); const d = t.length(); t.normalize(); n[i * 3] = t.x; n[i * 3 + 1] = t.y; n[i * 3 + 2] = t.z; const k = 0.74 + 0.26 * Math.min(1, d / R); col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = k; }
+  g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g;
+}
+function leafCard(c, w, h, q, crown, R) {
+  const g = new THREE.PlaneGeometry(w, h).toNonIndexed(); g.applyQuaternion(q); g.translate(c.x, c.y, c.z); return shade(g, crown, R);
+}
+function broadleaf(seed) {
+  const r = mulberry(seed), bark = [], leaves = [], C = new V3(0, 6.4, 0), R = 4.4, pts = [], rad = [0.6, 0.44, 0.34, 0.27, 0.2], bx = (r() - 0.5) * 0.7, bz = (r() - 0.5) * 0.7;
+  bark.push(limb(new V3(0, -0.2, 0), new V3(0, 0.7, 0), 0.85, 0.55)); let prev = new V3(0, 0.7, 0);
+  for (let i = 1; i <= 4; i++) { const p = new V3(bx * i * 0.35, 0.7 + i * 1.05, bz * i * 0.35); bark.push(limb(prev, p, rad[i - 1], rad[i])); pts.push(p); prev = p; }
+  const tips = [], nb = 6;
+  for (let i = 0; i < nb; i++) {
+    const a = (i / nb) * 6.283 + r() * 0.6, e = 0.5 + r() * 0.5, L = 2.6 + r() * 2, s = pts[1 + (i % 3)], d = new V3(Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)), en = s.clone().addScaledVector(d, L);
+    bark.push(limb(s, en, 0.2, 0.07)); tips.push(en);
+    for (let k = 0; k < 2; k++) { const m = s.clone().lerp(en, 0.55), a2 = a + (k ? 0.8 : -0.8), d2 = new V3(Math.cos(a2) * 0.8, 0.6 + r() * 0.4, Math.sin(a2) * 0.8).normalize(), e2 = m.clone().addScaledVector(d2, 1.5 + r()); bark.push(limb(m, e2, 0.07, 0.03)); tips.push(e2); }
+  }
+  tips.push(new V3(0, 8 + r(), 0)); tips.push(pts[3].clone().add(new V3(0, 2, 0)));
+  const q = new THREE.Quaternion(), eu = new THREE.Euler(), add = (c, sz) => { eu.set((r() - 0.5) * 2.4, r() * 6.283, (r() - 0.5) * 1.6); q.setFromEuler(eu); leaves.push(leafCard(c, sz, sz, q, C, R)); };
+  for (const t of tips) for (let k = 0; k < 4; k++) add(t.clone().add(new V3((r() - 0.5) * 2.2, (r() - 0.3) * 1.6, (r() - 0.5) * 2.2)), 2.6 + r() * 1.6);
+  for (let k = 0; k < 10; k++) add(C.clone().add(new V3((r() - 0.5) * 6, (r() - 0.5) * 4, (r() - 0.5) * 6)), 2.8 + r() * 1.6);
+  return { bark: mergeGeometries(bark), leaves: mergeGeometries(leaves) };
+}
+function pineTree(seed) {
+  const r = mulberry(seed), bark = [], leaves = [], rad = [0.65, 0.5, 0.36, 0.22, 0.1]; let prev = new V3(0, -0.2, 0);
+  for (let i = 1; i <= 4; i++) { const p = new V3((r() - 0.5) * 0.15 * i, i * 3, (r() - 0.5) * 0.15 * i); bark.push(limb(prev, p, rad[i - 1], rad[i])); prev = p; }
+  for (let y = 2; y < 11.2; y += 0.7) {
+    const t = (y - 2) / 9.2, len = 4.6 * (1 - t) + 0.9, n = t > 0.8 ? 4 : 6;
+    for (let k = 0; k < n; k++) { const a = (k / n) * 6.283 + y * 1.3 + r() * 0.4, g = new THREE.PlaneGeometry(len, len * 0.55).toNonIndexed(); g.rotateX(-Math.PI / 2); g.translate(len / 2, 0, 0); g.rotateZ(-(0.35 + r() * 0.35)); g.rotateY(-a); g.translate(0, y, 0); leaves.push(shade(g, new V3(0, y - 1.2, 0), len)); }
+  }
+  return { bark: mergeGeometries(bark), leaves: mergeGeometries(leaves) };
+}
+const leafMat = (t) => new THREE.MeshLambertMaterial({ map: t, alphaTest: 0.45, side: THREE.DoubleSide, vertexColors: true });
+function addTree(g, T, list, bm, lm, place, tint) {
+  if (!list.length) return; g.add(inst(T.bark, bm, list, place)); g.add(inst(T.leaves, lm, list, place, 0, tint));
+}
+function grassGeo() {
+  const a = new THREE.PlaneGeometry(1.7, 1.15).translate(0, 0.57, 0).toNonIndexed(), b = new THREE.PlaneGeometry(1.7, 1.15).translate(0, 0.57, 0).rotateY(Math.PI / 2).toNonIndexed(), m = mergeGeometries([a, b]), n = new Float32Array(m.attributes.position.count * 3);
+  for (let i = 0; i < n.length; i += 3) n[i + 1] = 1; m.setAttribute('normal', new THREE.BufferAttribute(n, 3)); return m;
+}
 const lam = (c, o = {}) => new THREE.MeshLambertMaterial(Object.assign({ color: c }, o));
 
 export function buildTrack(def, cv, q) {
@@ -109,12 +174,17 @@ export function buildTrack(def, cv, q) {
   }
   const sc = q.scenery, env = def.env;
   if (env === 'forest') {
-    const L = scatter(cv, Math.round(420 * sc), hw + 8, 170, rng), PI = L.filter((p) => p.r3 < 0.62), OK = L.filter((p) => p.r3 >= 0.62);
-    const pf = (d, p) => { const s = 0.8 + p.r * 0.9; d.position.set(p.x, 0, p.z); d.rotation.y = p.r2 * 6.28; d.scale.set(s, s * (0.9 + p.r3 * 0.45), s); };
-    g.add(inst(trunkGeo(3.2, 0.55), vmat(), L, pf));
-    g.add(inst(pineFoliage(), vmat(), PI, pf, 0, (p) => new THREE.Color().setHSL(0.34 + p.r2 * 0.05, 0.5 + p.r * 0.2, 0.22 + p.r3 * 0.1)));
-    g.add(inst(oakFoliage(), vmat(), OK, pf, 0, (p) => p.r2 > 0.86 ? new THREE.Color().setHSL(0.07 + p.r * 0.04, 0.75, 0.42) : new THREE.Color().setHSL(0.22 + p.r2 * 0.08, 0.55 + p.r * 0.15, 0.3 + p.r3 * 0.12)));
-    const BU = scatter(cv, Math.round(160 * sc), hw + 5, 45, rng);
+    const bm = new THREE.MeshLambertMaterial({ map: barkTex() }), BL = [broadleaf(11), broadleaf(23), broadleaf(37)], PN = [pineTree(5), pineTree(9)];
+    const lm = [leafMat(leafTex(1, GREEN)), leafMat(leafTex(2, GREEN)), leafMat(leafTex(3, AUTUMN))], pm = leafMat(needleTex(4, false));
+    const L = scatter(cv, Math.round(360 * sc), hw + 8, 170, rng), G = [[], [], [], [], []];
+    L.forEach((p) => G[p.r3 < 0.2 ? 0 : p.r3 < 0.4 ? 1 : p.r3 < 0.5 ? 2 : p.r3 < 0.75 ? 3 : 4].push(p));
+    const place = (d, p) => { const s = 0.9 + p.r * 0.9; d.position.set(p.x, 0, p.z); d.rotation.y = p.r2 * 6.28; d.scale.set(s, s * (0.9 + p.r3 * 0.3), s); };
+    const gt = (p) => new THREE.Color().setHSL(0.24 + p.r2 * 0.08, 0.25, 0.93 + p.r * 0.07), wt = () => new THREE.Color(1, 1, 1);
+    addTree(g, BL[0], G[0], bm, lm[0], place, gt); addTree(g, BL[1], G[1], bm, lm[1], place, gt); addTree(g, BL[2], G[2], bm, lm[2], place, wt);
+    addTree(g, PN[0], G[3], bm, pm, place, gt); addTree(g, PN[1], G[4], bm, pm, place, gt);
+    const GR = scatter(cv, Math.round(520 * sc), hw + 3.5, 40, rng);
+    g.add(inst(grassGeo(), leafMat(grassTex(8)), GR, (d, p) => { const s = 0.8 + p.r * 1.2; d.position.set(p.x, 0, p.z); d.rotation.y = p.r2 * 6.28; d.scale.set(s, s * (0.8 + p.r3 * 0.6), s); }, 0, (p) => new THREE.Color().setHSL(0.2 + p.r2 * 0.1, 0.35, 0.78 + p.r3 * 0.2)));
+    const BU = scatter(cv, Math.round(120 * sc), hw + 5, 45, rng);
     g.add(inst(new THREE.IcosahedronGeometry(1.2, 1).translate(0, 0.7, 0), lam(0xffffff, { flatShading: true }), BU, (d, p) => { const s = 0.7 + p.r * 1.1; d.position.set(p.x, 0, p.z); d.scale.set(s * 1.3, s, s * 1.3); }, 0, (p) => new THREE.Color().setHSL(0.25 + p.r2 * 0.1, 0.5, 0.2 + p.r * 0.12)));
     const H = scatter(cv, 14, 260, 700, rng);
     g.add(inst(new THREE.ConeGeometry(1, 1, 8).translate(0, 0.5, 0), lam(0x3c6a44), H, (d, p) => { const s = 90 + p.r * 160; d.position.set(p.x, 0, p.z); d.scale.set(s, s * (0.5 + p.r2 * 0.5), s); }));
@@ -133,9 +203,11 @@ export function buildTrack(def, cv, q) {
     g.add(inst(new THREE.CylinderGeometry(0.15, 0.2, 9, 5).translate(0, 4.5, 0), lam(0x333344), P, (d, p) => d.position.set(p.x, 0, p.z)));
     g.add(inst(new THREE.SphereGeometry(0.7, 8, 6), new THREE.MeshBasicMaterial({ color: 0x9fe8ff }), P, (d, p) => d.position.set(p.x, 9.2, p.z)));
   } else {
-    const T = scatter(cv, Math.round(360 * sc), hw + 8, 160, rng), tf = (d, p) => { const s = 0.8 + p.r * 0.9; d.position.set(p.x, 0, p.z); d.rotation.y = p.r2 * 6.28; d.scale.set(s, s * (0.9 + p.r3 * 0.4), s); };
-    g.add(inst(trunkGeo(3.2, 0.5), vmat(), T, tf));
-    g.add(inst(pineFoliage(), vmat(), T, tf, 0, (p) => new THREE.Color().setHSL(0.5 + p.r2 * 0.08, 0.12 + p.r * 0.15, 0.78 + p.r3 * 0.15)));
+    const bm = new THREE.MeshLambertMaterial({ map: barkTex() }), PN = [pineTree(5), pineTree(9)], pm = leafMat(needleTex(4, true)), T = scatter(cv, Math.round(340 * sc), hw + 8, 160, rng), G = [[], []];
+    T.forEach((p) => G[p.r3 < 0.5 ? 0 : 1].push(p));
+    const place = (d, p) => { const s = 0.9 + p.r * 0.9; d.position.set(p.x, 0, p.z); d.rotation.y = p.r2 * 6.28; d.scale.set(s, s * (0.9 + p.r3 * 0.3), s); };
+    const tint = (p) => new THREE.Color().setHSL(0.55, 0.15, 0.85 + p.r * 0.15);
+    addTree(g, PN[0], G[0], bm, pm, place, tint); addTree(g, PN[1], G[1], bm, pm, place, tint);
     const I = scatter(cv, Math.round(120 * sc), hw + 6, 130, rng);
     g.add(inst(new THREE.IcosahedronGeometry(1, 0), lam(0x9cc7e8, { flatShading: true }), I, (d, p) => { const s = 1.2 + p.r * 3; d.position.set(p.x, s * 0.4, p.z); d.scale.set(s, s * 1.2, s); d.rotation.y = p.r2 * 6; }));
     const H = scatter(cv, 14, 260, 700, rng);
