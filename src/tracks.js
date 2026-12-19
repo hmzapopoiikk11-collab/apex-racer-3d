@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mulberry } from './sim.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 function tex(w, h, draw, rep) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
@@ -42,6 +43,24 @@ function scatter(cv, count, minOff, maxOff, rng) {
   }
   return out;
 }
+const hash = (n) => { const x = Math.sin(n * 12.9898) * 43758.5453; return x - Math.floor(x); };
+function part(geo, color, y0, y1, jit = 0) {
+  const g = geo.index ? geo.toNonIndexed() : geo; g.deleteAttribute('uv');
+  const pos = g.attributes.position, n = pos.count, col = new Float32Array(n * 3), c = new THREE.Color(color);
+  if (jit) for (let i = 0; i < n; i++) { const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), h = Math.round(x * 50) * 7 + Math.round(y * 50) * 13 + Math.round(z * 50) * 31; pos.setXYZ(i, x + (hash(h) - 0.5) * jit, y + (hash(h + 1) - 0.5) * jit, z + (hash(h + 2) - 0.5) * jit); }
+  for (let i = 0; i < n; i++) { const f = 0.9 + 0.15 * hash(Math.floor(i / 3) + y0 * 3), k = (0.6 + 0.4 * Math.min(1, Math.max(0, (pos.getY(i) - y0) / Math.max(0.01, y1 - y0)))) * f; col[i * 3] = c.r * k; col[i * 3 + 1] = c.g * k; col[i * 3 + 2] = c.b * k; }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g;
+}
+function pineFoliage() {
+  const T = [[4.3, 4.8, 2.4], [3.6, 4.4, 4.4], [2.9, 4.0, 6.4], [2.1, 3.6, 8.4], [1.3, 3.2, 10.4]], P = T.map(([r, h, y]) => part(new THREE.ConeGeometry(r, h, 7).translate(0, y + h / 2, 0), 0xffffff, y, y + h, 0.25));
+  const g = mergeGeometries(P); g.computeVertexNormals(); return g;
+}
+function oakFoliage() {
+  const B = [[0, 6.2, 0, 2.5], [1.8, 5.4, 0.7, 1.9], [-1.6, 5.6, -0.9, 2.0], [0.3, 7.7, 0.4, 1.7], [-0.6, 5.3, 1.6, 1.6]], P = B.map(([x, y, z, r]) => part(new THREE.IcosahedronGeometry(r, 1).translate(x, y, z), 0xffffff, y - r, y + r, 0.5));
+  const g = mergeGeometries(P); g.computeVertexNormals(); return g;
+}
+const trunkGeo = (h, r) => { const g = part(new THREE.CylinderGeometry(r * 0.6, r, h, 6).translate(0, h / 2, 0), 0x5b3f26, 0, h, 0.1); g.computeVertexNormals(); return g; };
+const vmat = (o = {}) => new THREE.MeshLambertMaterial(Object.assign({ vertexColors: true }, o));
 const lam = (c, o = {}) => new THREE.MeshLambertMaterial(Object.assign({ color: c }, o));
 
 export function buildTrack(def, cv, q) {
@@ -90,13 +109,13 @@ export function buildTrack(def, cv, q) {
   }
   const sc = q.scenery, env = def.env;
   if (env === 'forest') {
-    const L = scatter(cv, Math.round(420 * sc), hw + 8, 170, rng);
-    g.add(inst(new THREE.CylinderGeometry(0.5, 0.8, 5, 6).translate(0, 2.5, 0), lam(0x6b4a2b), L, (d, p) => { const s = 0.8 + p.r * 0.9; d.position.set(p.x, 0, p.z); d.scale.set(s, s, s); }));
-    const tf = (d, p) => { const s = 0.8 + p.r * 0.9; d.position.set(p.x, 0, p.z); d.rotation.y = p.r3 * 6; d.scale.set(s, s * (0.9 + p.r2 * 0.5), s); }, tc = (p) => new THREE.Color().setHSL(0.28 + p.r2 * 0.07, 0.45 + p.r * 0.2, 0.2 + p.r3 * 0.12);
-    g.add(inst(new THREE.ConeGeometry(4.2, 11, 7).translate(0, 9, 0), lam(0xffffff), L, tf, 0, tc));
-    g.add(inst(new THREE.ConeGeometry(3.2, 9, 7).translate(0, 12.5, 0), lam(0xffffff), L, tf, 0, tc));
+    const L = scatter(cv, Math.round(420 * sc), hw + 8, 170, rng), PI = L.filter((p) => p.r3 < 0.62), OK = L.filter((p) => p.r3 >= 0.62);
+    const pf = (d, p) => { const s = 0.8 + p.r * 0.9; d.position.set(p.x, 0, p.z); d.rotation.y = p.r2 * 6.28; d.scale.set(s, s * (0.9 + p.r3 * 0.45), s); };
+    g.add(inst(trunkGeo(3.2, 0.55), vmat(), L, pf));
+    g.add(inst(pineFoliage(), vmat(), PI, pf, 0, (p) => new THREE.Color().setHSL(0.34 + p.r2 * 0.05, 0.5 + p.r * 0.2, 0.22 + p.r3 * 0.1)));
+    g.add(inst(oakFoliage(), vmat(), OK, pf, 0, (p) => p.r2 > 0.86 ? new THREE.Color().setHSL(0.07 + p.r * 0.04, 0.75, 0.42) : new THREE.Color().setHSL(0.22 + p.r2 * 0.08, 0.55 + p.r * 0.15, 0.3 + p.r3 * 0.12)));
     const BU = scatter(cv, Math.round(160 * sc), hw + 5, 45, rng);
-    g.add(inst(new THREE.SphereGeometry(1.3, 7, 5).translate(0, 0.8, 0), lam(0xffffff), BU, (d, p) => { const s = 0.7 + p.r * 1.1; d.position.set(p.x, 0, p.z); d.scale.set(s * 1.3, s, s * 1.3); }, 0, (p) => new THREE.Color().setHSL(0.25 + p.r2 * 0.1, 0.5, 0.18 + p.r * 0.1)));
+    g.add(inst(new THREE.IcosahedronGeometry(1.2, 1).translate(0, 0.7, 0), lam(0xffffff, { flatShading: true }), BU, (d, p) => { const s = 0.7 + p.r * 1.1; d.position.set(p.x, 0, p.z); d.scale.set(s * 1.3, s, s * 1.3); }, 0, (p) => new THREE.Color().setHSL(0.25 + p.r2 * 0.1, 0.5, 0.2 + p.r * 0.12)));
     const H = scatter(cv, 14, 260, 700, rng);
     g.add(inst(new THREE.ConeGeometry(1, 1, 8).translate(0, 0.5, 0), lam(0x3c6a44), H, (d, p) => { const s = 90 + p.r * 160; d.position.set(p.x, 0, p.z); d.scale.set(s, s * (0.5 + p.r2 * 0.5), s); }));
   } else if (env === 'desert') {
@@ -114,9 +133,9 @@ export function buildTrack(def, cv, q) {
     g.add(inst(new THREE.CylinderGeometry(0.15, 0.2, 9, 5).translate(0, 4.5, 0), lam(0x333344), P, (d, p) => d.position.set(p.x, 0, p.z)));
     g.add(inst(new THREE.SphereGeometry(0.7, 8, 6), new THREE.MeshBasicMaterial({ color: 0x9fe8ff }), P, (d, p) => d.position.set(p.x, 9.2, p.z)));
   } else {
-    const T = scatter(cv, Math.round(360 * sc), hw + 8, 160, rng);
-    g.add(inst(new THREE.CylinderGeometry(0.4, 0.6, 4, 6).translate(0, 2, 0), lam(0x5a4632), T, (d, p) => { const s = 0.8 + p.r * 0.8; d.position.set(p.x, 0, p.z); d.scale.set(s, s, s); }));
-    g.add(inst(new THREE.ConeGeometry(3.6, 12, 7).translate(0, 8, 0), lam(0xe8f2fb), T, (d, p) => { const s = 0.8 + p.r * 0.9; d.position.set(p.x, 0, p.z); d.scale.set(s, s, s); }));
+    const T = scatter(cv, Math.round(360 * sc), hw + 8, 160, rng), tf = (d, p) => { const s = 0.8 + p.r * 0.9; d.position.set(p.x, 0, p.z); d.rotation.y = p.r2 * 6.28; d.scale.set(s, s * (0.9 + p.r3 * 0.4), s); };
+    g.add(inst(trunkGeo(3.2, 0.5), vmat(), T, tf));
+    g.add(inst(pineFoliage(), vmat(), T, tf, 0, (p) => new THREE.Color().setHSL(0.5 + p.r2 * 0.08, 0.12 + p.r * 0.15, 0.78 + p.r3 * 0.15)));
     const I = scatter(cv, Math.round(120 * sc), hw + 6, 130, rng);
     g.add(inst(new THREE.IcosahedronGeometry(1, 0), lam(0x9cc7e8, { flatShading: true }), I, (d, p) => { const s = 1.2 + p.r * 3; d.position.set(p.x, s * 0.4, p.z); d.scale.set(s, s * 1.2, s); d.rotation.y = p.r2 * 6; }));
     const H = scatter(cv, 14, 260, 700, rng);
