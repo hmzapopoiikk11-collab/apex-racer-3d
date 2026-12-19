@@ -3,7 +3,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { TRACKS } from './data.js';
 import { buildCurve, Race, clamp, angDiff } from './sim.js';
 import { buildTrack, buildSky, disposeGroup } from './tracks.js';
-import { makeCarMesh } from './carwrap.js';
+import { makeCarMesh } from './glbcar.js';
 
 export class Game {
   constructor(canvas, quality) {
@@ -56,7 +56,7 @@ export class Game {
   }
   setPreview(def) {
     if (this.preview) this.menuScene.remove(this.preview);
-    this.preview = makeCarMesh(def, this.env, this.q.name === 'low', true); this.menuScene.add(this.preview); this.previewId = def.id;
+    this.preview = makeCarMesh(def, this.env, this.q.name === 'low'); this.menuScene.add(this.preview); this.previewId = def.id;
   }
   showMenu() { this.mode = 'menu'; if (this.race) this.unload(); }
   unload() {
